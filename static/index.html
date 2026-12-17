@@ -13,35 +13,48 @@
     <h1 class="text-3xl font-bold text-center text-gray-800 dark:text-gray-100 mb-6">CyncLAN - Device Export</h1>
 
     <div class="space-y-4">
-      <button id="startButton" onclick="startExport()" class="w-full bg-indigo-600 text-white py-3 px-4 rounded-md hover:bg-indigo-700 flex items-center justify-center">
-        <span id="startText">Start Export</span>
-        <span class="ml-2 relative group focus:outline-none">
-          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="10" stroke-width="2"></circle>
-            <path stroke-width="2" d="M12 16v-4m0-4h.01"></path>
+      <div id="savedSection" class="hidden space-y-2">
+        <p class="text-sm font-medium text-gray-700 dark:text-gray-200">A Cync login is saved on this bridge.</p>
+        <button id="startButton" onclick="startExport()" class="w-full bg-indigo-600 text-white py-3 px-4 rounded-md hover:bg-indigo-700 flex items-center justify-center">
+          <span id="startText">Export devices</span>
+          <svg id="spinner" class="hidden animate-spin h-5 w-5 ml-2 text-white" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
           </svg>
-          <span class="absolute left-1/2 -translate-x-1/2 mt-2 w-64 p-2 rounded bg-gray-800 text-white text-xs opacity-0 group-hover:opacity-100 transition pointer-events-none z-10">
-            Uses cached tokens if available, otherwise prompts for OTP.
-          </span>
-        </span>
-        <svg id="spinner" class="hidden animate-spin h-5 w-5 ml-2 text-white" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-        </svg>
-      </button>
-
-      <div id="otpSection" class="space-y-2">
-        <label for="otpInput" class="block text-sm font-medium text-gray-700 dark:text-gray-200">Enter OTP:</label>
-        <input type="text" id="otpInput" placeholder="123456" class="w-full p-2 border border-gray-300 rounded-md dark:bg-gray-700 dark:text-gray-100" />
-        <button id="submitOtpButton" onclick="submitOTP()" class="w-full bg-green-600 text-white p-2 rounded-md hover:bg-green-700 flex items-center justify-center">
-          <span>Submit OTP</span>
         </button>
-        <div id="restartDivider" class="hidden border-t border-gray-300 my-4"></div>
-        <button id="restartButton" onclick="restartServer()" class="hidden w-full bg-red-600 text-white p-2 rounded-md hover:bg-red-700 flex items-center justify-center">
-          <span id="restartText">Restart Server</span>
+        <button onclick="showLogin()" class="w-full bg-gray-700 text-white p-2 rounded-md hover:bg-gray-600 flex items-center justify-center">
+          <span>Sign in with a different account</span>
         </button>
       </div>
 
+      <form id="loginSection" class="hidden space-y-2" onsubmit="event.preventDefault(); sendCode();">
+        <p class="text-sm font-medium text-gray-700 dark:text-gray-200">Sign in with your Cync app account. Cync emails you a code next.
+          The password is used once to sign in and is not stored.</p>
+        <label for="emailInput" class="block text-sm font-medium text-gray-700 dark:text-gray-200">Email</label>
+        <input type="email" id="emailInput" autocomplete="username" required class="w-full p-2 border border-gray-300 rounded-md dark:bg-gray-700 dark:text-gray-100" />
+        <label for="passwordInput" class="block text-sm font-medium text-gray-700 dark:text-gray-200">Password</label>
+        <input type="password" id="passwordInput" autocomplete="current-password" required class="w-full p-2 border border-gray-300 rounded-md dark:bg-gray-700 dark:text-gray-100" />
+        <button id="sendCodeButton" type="submit" class="w-full bg-indigo-600 text-white py-3 px-4 rounded-md hover:bg-indigo-700 flex items-center justify-center">
+          <span>Send code</span>
+        </button>
+      </form>
+
+      <form id="otpSection" class="hidden space-y-2" onsubmit="event.preventDefault(); submitOTP();">
+        <label for="otpInput" class="block text-sm font-medium text-gray-700 dark:text-gray-200">Code from the Cync email</label>
+        <input type="text" id="otpInput" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" class="w-full p-2 border border-gray-300 rounded-md dark:bg-gray-700 dark:text-gray-100" />
+        <button id="submitOtpButton" type="submit" class="w-full bg-green-600 text-white p-2 rounded-md hover:bg-green-700 flex items-center justify-center">
+          <span>Sign in and export</span>
+        </button>
+        <button type="button" onclick="showLogin()" class="w-full bg-gray-700 text-white p-2 rounded-md hover:bg-gray-600 flex items-center justify-center">
+          <span>Back</span>
+        </button>
+      </form>
+
+      <div id="restartDivider" class="hidden border-t border-gray-300 my-4"></div>
+      <p id="restartHint" class="hidden text-sm font-medium text-gray-700 dark:text-gray-200">Restart the bridge to start it with the new device list.</p>
+      <button id="restartButton" onclick="restartServer()" class="hidden w-full bg-red-600 text-white p-2 rounded-md hover:bg-red-700 flex items-center justify-center">
+        <span id="restartText">Restart bridge</span>
+      </button>
       <div id="successSection" class="hidden animate__animated animate__fadeIn space-y-4">
         <p class="text-green-500 text-lg font-semibold">Export Successful!</p>
         <a id="downloadLink" href="#" download="cync_mesh.yaml" class="block bg-indigo-600 text-white text-center py-2 rounded hover:bg-indigo-700">Download Config File</a>
@@ -122,22 +135,62 @@
       }
     }
 
+    // the login lives only in these variables until the code is submitted; never in storage
+    let loginEmail = '';
+    let loginPassword = '';
+
+    function showOnly(id) {
+      for (const sec of ['savedSection', 'loginSection', 'otpSection']) {
+        document.getElementById(sec).classList.toggle('hidden', sec !== id);
+      }
+    }
+
+    function showLogin() {
+      loginPassword = '';
+      document.getElementById('passwordInput').value = '';
+      document.getElementById('otpInput').value = '';
+      showOnly('loginSection');
+      document.getElementById('emailInput').focus();
+    }
+
+    function showExportDone() {
+      for (const id of ['restartDivider', 'restartHint', 'restartButton']) {
+        document.getElementById(id).classList.remove('hidden');
+      }
+    }
+
+    async function loadStatus() {
+      try {
+        const response = await apiFetch(`./api/export/status`);
+        const result = await response.json();
+        if (response.ok && result.logged_in) showOnly('savedSection');
+        else showLogin();
+      } catch (e) {
+        showLogin();
+      }
+    }
+
     async function startExport() {
       const btn = document.getElementById('startButton');
       const spinner = document.getElementById('spinner');
       btn.disabled = true;
       spinner.classList.remove('hidden');
-
       try {
         const response = await apiFetch(`./api/export/start`, { method: 'POST' });
         const result = await response.json();
         if (response.ok && result.success) {
           await fetchAndShowConfig();
-        } else if (response.ok && result.message?.includes("OTP")) {
+          showExportDone();
+        } else if (response.ok && result.needs_login) {
           showToast(result.message);
+          showLogin();
+        } else if (response.ok && result.message?.includes("OTP")) {
+          // CYNC_ACCOUNT_* env login: the code was already requested
+          showToast(result.message);
+          showOnly('otpSection');
           document.getElementById('otpInput').focus();
         } else {
-          showError(result.detail || 'Export failed.');
+          showError(result.detail || result.message || 'Export failed.');
         }
       } catch (e) {
         showError('Export error: ' + e.message);
@@ -147,26 +200,62 @@
       }
     }
 
-    async function submitOTP() {
-      const otp = document.getElementById('otpInput').value.trim();
-      if (!/^[0-9]{4,10}$/.test(otp)) return showError("OTP must be 4–10 digits");
-
+    async function sendCode() {
+      const email = document.getElementById('emailInput').value.trim();
+      const password = document.getElementById('passwordInput').value;
+      if (!email || !password) return showError('Enter your Cync email and password.');
+      const btn = document.getElementById('sendCodeButton');
+      btn.disabled = true;
       try {
-        const response = await apiFetch(`./api/export/otp/submit`, {
+        const response = await apiFetch(`./api/export/otp/request`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ otp: otp })
+          body: JSON.stringify({ email: email })
         });
         const result = await response.json();
         if (response.ok && result.success) {
-          document.getElementById('restartDivider').classList.remove('hidden');
-          document.getElementById('restartButton').classList.remove('hidden');
-          await fetchAndShowConfig();
+          loginEmail = email;
+          loginPassword = password;
+          showToast(result.message);
+          showOnly('otpSection');
+          document.getElementById('otpInput').focus();
         } else {
-          showError(result.detail || 'OTP failed.');
+          showError(result.detail || result.message || 'Could not send the code.');
         }
       } catch (e) {
-        showError('OTP submit error: ' + e.message);
+        showError('Send code error: ' + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function submitOTP() {
+      const otp = document.getElementById('otpInput').value.trim();
+      if (!/^[0-9]{4,10}$/.test(otp)) return showError("The code must be 4–10 digits");
+      const btn = document.getElementById('submitOtpButton');
+      btn.disabled = true;
+      try {
+        const body = { otp: otp };
+        if (loginEmail) { body.email = loginEmail; body.password = loginPassword; }
+        const response = await apiFetch(`./api/export/otp/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          loginPassword = '';
+          document.getElementById('passwordInput').value = '';
+          showOnly('savedSection');
+          await fetchAndShowConfig();
+          showExportDone();
+        } else {
+          showError(result.detail || result.message || 'Sign-in failed.');
+        }
+      } catch (e) {
+        showError('Sign-in error: ' + e.message);
+      } finally {
+        btn.disabled = false;
       }
     }
 
@@ -219,11 +308,7 @@
       }
     }
 
-    document.addEventListener("DOMContentLoaded", () => {
-      document.getElementById('otpInput').addEventListener('keydown', e => {
-        if (e.key === 'Enter') submitOTP();
-      });
-    });
+    document.addEventListener("DOMContentLoaded", loadStatus);
   </script>
 </body>
 </html>

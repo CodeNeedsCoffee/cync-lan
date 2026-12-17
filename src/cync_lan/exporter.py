@@ -14,9 +14,10 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from cync_lan.const import (
+    CYNC_ACCOUNT_USERNAME,
     CYNC_CONFIG_FILE_PATH,
     CYNC_EXPORT_HOST,
     CYNC_EXPORT_PORT,
@@ -36,6 +37,14 @@ logger = logging.getLogger(CYNC_LOG_NAME)
 
 class OTPRequest(BaseModel):
     otp: str
+    # typed into the export page; when missing, CYNC_ACCOUNT_USERNAME / CYNC_ACCOUNT_PASSWORD are used.
+    # SecretStr keeps the password out of reprs and logs; it is passed on once and never stored.
+    email: Optional[str] = None
+    password: Optional[SecretStr] = None
+
+
+class CodeRequest(BaseModel):
+    email: Optional[str] = None
 
 
 app = FastAPI()
@@ -137,6 +146,10 @@ async def start_export():
     if CYNC_EXPORT_SOURCE is None:
         try:
             succ = await g.cloud_api.check_token()
+            if succ is False and not CYNC_ACCOUNT_USERNAME:
+                # no saved cloud login and no env credentials: the page shows its sign-in form
+                return {"success": False, "needs_login": True,
+                        "message": "Sign in with your Cync account to export your devices."}
             if succ is False:
                 req_succ = await g.cloud_api.request_otp()
                 if req_succ is True:
@@ -161,12 +174,26 @@ async def start_export():
     return {"success": True, "message": ret_msg}
 
 
-@app.post("/api/export/otp/request")
-async def request_otp():
-    """Request OTP for export."""
-    ret_msg = "OTP requested successfully"
+@app.get("/api/export/status")
+async def export_status():
+    """Whether a saved (cached) Cync cloud login exists, so the page can skip the sign-in form."""
+    if CYNC_EXPORT_SOURCE is not None:
+        return {"logged_in": True, "source_file": True}
     try:
-        otp_succ = await g.cloud_api.request_otp()
+        logged_in = await g.cloud_api.check_token()
+    except _CLOUD_ERRORS as e:
+        logger.warning(f"ExportServer: could not read the saved cloud login: {e!r}")
+        logged_in = False
+    return {"logged_in": bool(logged_in), "source_file": False}
+
+
+@app.post("/api/export/otp/request")
+async def request_otp(code_request: Optional[CodeRequest] = None):
+    """Email a one-time code to the given Cync account (or CYNC_ACCOUNT_USERNAME)."""
+    ret_msg = "Code sent, check your email."
+    email = code_request.email if code_request else None
+    try:
+        otp_succ = await g.cloud_api.request_otp(email=email)
         if otp_succ:
             return {"success": True, "message": ret_msg}
         else:
@@ -238,14 +265,15 @@ async def submit_otp(otp_request: OTPRequest):
     ret_msg = "Export completed successfully"
     export_succ = False
     try:
-        otp_succ = await g.cloud_api.send_otp(otp_request.otp)
+        password = otp_request.password.get_secret_value() if otp_request.password else None
+        otp_succ = await g.cloud_api.send_otp(otp_request.otp, email=otp_request.email, password=password)
         if otp_succ:
             export_succ = await g.cloud_api.export_config_file()
             if not export_succ:
                 ret_msg = "Failed to complete export after OTP verification."
                 return {"success": False, "message": ret_msg}
         else:
-            ret_msg = "Invalid OTP. Please try again."
+            ret_msg = "Sign-in failed: check the email, password and code, then try again."
 
     except _CLOUD_ERRORS as e:
         logger.exception(f"Export completion failed: {str(e)}")

@@ -118,22 +118,22 @@ class CyncCloudAPI:
             logger.debug(f"{lp} Token is valid, using cached token")
         return True
 
-    async def request_otp(self) -> bool:
+    async def request_otp(self, email: Optional[str] = None) -> bool:
         """
-        Request an OTP code for 2FA authentication.
+        Request an OTP code for 2FA authentication, emailed to ``email`` (typed into the export page) or, when it
+        is not given, to CYNC_ACCOUNT_USERNAME.
         """
         lp = f"{self.lp}:request_otp:"
         await self._check_session()
         req_otp_url = f"{CYNC_API_BASE}two_factor/email/verifycode"
         if CYNC_EXPORT_SOURCE is None:
-            if not CYNC_ACCOUNT_USERNAME or not CYNC_ACCOUNT_PASSWORD:
-                logger.error(
-                    f"{lp} Cync account username or password not set, cannot request OTP!"
-                )
+            email = (email or "").strip() or CYNC_ACCOUNT_USERNAME
+            if not email:
+                logger.error(f"{lp} no Cync account email given (export page or CYNC_ACCOUNT_USERNAME), cannot request OTP!")
                 return False
             auth_data = {
                 "corp_id": CYNC_CORP_ID,
-                "email": CYNC_ACCOUNT_USERNAME,
+                "email": email,
                 "local_lang": CYNC_ACCOUNT_LANGUAGE,
             }
             sesh = self.http_session
@@ -155,8 +155,10 @@ class CyncCloudAPI:
             {"refresh_token": self.token_cache.refresh_token},
         )
 
-    async def send_otp(self, otp_code: str) -> bool:
-        """Make sure otp is string, cync app seems to truncate password to 16 chars"""
+    async def send_otp(self, otp_code: str, email: Optional[str] = None, password: Optional[str] = None) -> bool:
+        """Log in with the emailed code. ``email``/``password`` come from the export page; each falls back to its
+        CYNC_ACCOUNT_* env var. The password is only sent, never stored or logged (the resulting token is cached
+        encrypted). The Cync app seems to truncate the password to 16 chars."""
         lp = f"{self.lp}:send_otp:"
         await self._check_session()
         if not otp_code:
@@ -169,15 +171,17 @@ class CyncCloudAPI:
         if not otp_code.isnumeric():
             logger.error("OTP code must be numeric")
             return False
-        if not CYNC_ACCOUNT_USERNAME or not CYNC_ACCOUNT_PASSWORD:
-            logger.error(f"{lp} Cync account username or password not set, cannot authenticate!")
+        email = (email or "").strip() or CYNC_ACCOUNT_USERNAME
+        password = password or CYNC_ACCOUNT_PASSWORD
+        if not email or not password:
+            logger.error(f"{lp} Cync account email or password missing, cannot authenticate!")
             return False
         api_auth_url = f"{CYNC_API_BASE}user_auth/two_factor"
         resource = "".join(random.choices(string.ascii_letters + string.digits, k=16))
         auth_data = {
             "corp_id": CYNC_CORP_ID,
-            "email": CYNC_ACCOUNT_USERNAME,
-            "password": CYNC_ACCOUNT_PASSWORD[:16],
+            "email": email,
+            "password": password[:16],
             "two_factor": otp_code,
             "resource": resource,
         }
