@@ -532,12 +532,32 @@ class CyncDevice:
         # logger.debug(f"{lp} new data: ctrl_byte={id_byte} rollover_byte={rollover_byte} // {self.control_bytes=}")
         return self.control_bytes
 
-    async def send_command(self, op: int, cmd_: int, sub_id: int, payload: bytes, m_cb: ControlMessageCallback, lp: str):
+    async def send_command(
+        self, op: int, cmd_: int, sub_id: int, payload: bytes, m_cb: ControlMessageCallback, lp: str
+    ) -> Optional[asyncio.Future]:
+        """Broadcast a control packet through up to CYNC_CMD_BROADCASTS bridges.
+
+        Each bridge gets its own ControlMessageCallback (its own message id), but ``m_cb.callback`` runs once, on the
+        first successful ACK from any of them. Returns a future that resolves True on that first ACK, or None when
+        nothing was written (no bridge, or MITM mode only).
+        """
         tasks = []
         tcp_pool = await g.ncync_server.get_dev_tcp_pool()
         if not tcp_pool:
             logger.debug(f"{lp} no eligible TCP connections available for command broadcast")
-            return
+            return None
+
+        acked: asyncio.Future = asyncio.get_running_loop().create_future()
+        on_ack = m_cb.callback
+
+        async def first_ack_only():
+            if acked.done():
+                return
+            acked.set_result(True)
+            if callable(on_ack):
+                await on_ack()
+            elif on_ack is not None:
+                await on_ack
 
         # a device with its own live TCP session always gets the command directly through it: a show command relayed over
         # the BLE mesh by another bridge was ACKed but never run by a deviceType 171 bulb. The other slots stay random.
@@ -571,10 +591,9 @@ class CyncDevice:
                         f"{lp} MITM mode active for this device: {bridge_device.ip_address} (ID: {getattr(bridge_device.node, 'id', None)})"
                         f" not writing data >>> \n\n{full_packet.hex(" ")}")
                 else:
-                    m_cb.id = cmsg_id
-                    m_cb.message = full_packet
-                    m_cb.sent_at = time.time()
-                    bridge_device.messages.control[cmsg_id] = m_cb
+                    bridge_device.messages.control[cmsg_id] = ControlMessageCallback(
+                        msg_id=cmsg_id, message=full_packet, sent_at=time.time(), callback=first_ack_only
+                    )
                     tasks.append(bridge_device.write(full_packet))
                     str_appnd = "..."
                     if CYNC_RAW:
@@ -583,8 +602,11 @@ class CyncDevice:
                                      f'INT: {bytes2list(full_packet)}\n')
                         logger.debug(f"{lp} Sending{str_appnd}")
 
-        if tasks:
-            await asyncio.gather(*tasks)
+        if not tasks:
+            acked.cancel()
+            return None
+        await asyncio.gather(*tasks)
+        return acked
 
     async def set_fan_percentage(self, perc: int) -> bool:
         """
@@ -655,7 +677,7 @@ class CyncDevice:
                 g.ncync_server.sinks.update_entity_power, self, state, _sub_id
             ),
         )
-        await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
+        return await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
 
     async def set_brightness(self, bri: int, sub_id: Optional[int] = None, callback = None):
         lp = f"{self.lp}set_brightness:"
@@ -682,7 +704,7 @@ class CyncDevice:
             callback=callback,
         )
 
-        await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
+        return await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
 
     async def set_temperature(self, temp: int, sub_id: Optional[int] = None, bri: Optional[int] = None):
         """Set the white temperature. With ``bri`` (0-100) the brightness goes out in the SAME packet (not on Sol lamps)."""
@@ -716,7 +738,7 @@ class CyncDevice:
             sent_at=0.0,
             callback=cb,
         )
-        await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
+        return await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
 
     async def set_rgb(
             self, red: int, green: int, blue: int, sub_id: Optional[int] = None, bri: Optional[int] = None
@@ -747,7 +769,7 @@ class CyncDevice:
             sent_at=0.0,
             callback=cb,
         )
-        await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
+        return await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
 
     async def set_lightshow(self, show: str, sub_id: Optional[int] = None):
         lp = f"{self.lp}set_lightshow:"
@@ -773,6 +795,6 @@ class CyncDevice:
                 g.ncync_server.sinks.update_effect, self, None if mode == RUN_MODE_EXIT else show
             ),
         )
-        await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
+        return await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
 
 
