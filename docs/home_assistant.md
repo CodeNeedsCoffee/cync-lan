@@ -27,7 +27,10 @@ container a restart policy (`restart: unless-stopped`).
 
 ## Home Assistant side
 
-1. Copy `custom_components/cync_lan` into `<config>/custom_components/` and restart Home Assistant.
+1. Install the integration. On Home Assistant 2026.11 or newer, use the built-in Marketplace (HACS before 2026.11):
+   **Settings → Marketplace → ⋮ → Custom repositories**, add `https://github.com/CodeNeedsCoffee/cync-lan` as type
+   **Integration**, then install **Cync LAN** and restart Home Assistant. Updates then appear with your other updates.
+   (Without the Marketplace: copy `custom_components/cync_lan` into `<config>/custom_components/` and restart.)
 2. Go to **Settings → Devices & services → Add integration → Cync LAN**.
 3. Enter the bridge host, the port and the API token.
 4. If the bridge has no device list yet, the setup continues:
