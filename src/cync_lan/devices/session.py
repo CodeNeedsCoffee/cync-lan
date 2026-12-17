@@ -118,7 +118,15 @@ class CyncTCPSession(ProxyMixin, PacketHandlersMixin):
         self.device_timestamp: Optional[str] = None
         self.messages = MessageCache()
         self.lp = f"{self.ip_address}:"
-        self.tasks = Tasks()
+        # the old socket's tasks must stop; only a live cloud proxy (MITM) carries over to the new socket
+        old_tasks = self.tasks
+        keep = {"proxy_task": old_tasks.proxy_task, "proxy_conn_watcher": old_tasks.proxy_conn_watcher}
+        stale = [t for t in old_tasks if t not in keep.values() and t is not asyncio.current_task()]
+        for task in stale:
+            task.cancel()
+        if stale:
+            await asyncio.gather(*stale, return_exceptions=True)
+        self.tasks = Tasks(**keep)
         # re-arm the switch: the first 0x73 on the new socket publishes it again
         self.mitm_button_added = False
         if self.mitm_mode is True:
