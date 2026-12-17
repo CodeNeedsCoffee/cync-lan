@@ -14,6 +14,7 @@ dump.txt
 __pycache__/
 venv/
 .venv/
+.venv-ha/
 build/
 Dockerfile.rootless
 docs/Dockerfile

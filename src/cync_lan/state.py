@@ -93,10 +93,13 @@ def apply_power(node: "CyncDevice", state: int, sub_id: Optional[int] = None) ->
 
 
 def apply_brightness(node: "CyncDevice", bri: int, sub_id: Optional[int] = None) -> Optional["EntityState"]:
+    """Record an ACKed brightness command. A Cync light set to a non-zero brightness is on, and 0 is off (the MQTT
+    path has always published ON/OFF this way). Status packets from the mesh do not come through here."""
     node.online = True
     entity = entity_for(node, sub_id)
     if entity is not None:
         entity.brightness = bri
+        entity.power = 1 if bri else 0
     return entity
 
 

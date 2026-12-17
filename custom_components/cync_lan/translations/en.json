@@ -1,0 +1,35 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to a cync-lan bridge",
+        "description": "The bridge must run with CYNC_API_TOKEN set. See docs/api.md.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "token": "API token"
+        },
+        "data_description": {
+          "host": "Address of the machine running cync-lan",
+          "port": "CYNC_API_PORT (default 23780)",
+          "token": "The CYNC_API_TOKEN value"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Update the API token",
+        "description": "The bridge rejected the stored token. Enter the current CYNC_API_TOKEN.",
+        "data": {
+          "token": "API token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the bridge",
+      "invalid_auth": "The bridge rejected the token"
+    },
+    "abort": {
+      "already_configured": "This bridge is already set up",
+      "reauth_successful": "Token updated"
+    }
+  }
+}

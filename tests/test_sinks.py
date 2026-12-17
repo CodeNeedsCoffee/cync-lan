@@ -187,3 +187,15 @@ async def test_mqtt_disabled_by_setting(monkeypatch):
 @pytest.mark.parametrize("perc,preset", [(0, "off"), (25, "low"), (50, "medium"), (75, "high"), (76, "max")])
 def test_fan_buckets(perc, preset):
     assert st.fan_speed_for(perc).value == preset
+
+
+async def test_brightness_ack_records_power_like_the_mqtt_path(hub):
+    """A Cync light set to a non-zero brightness is on (MQTT already announces ON); the shared model must agree,
+    or the local API reports an acked brightness command as 'off'."""
+    hub, sink, devs = hub
+    assert devs[2].entities[0].power == 0
+    await hub.update_brightness(devs[2], 60)
+    assert devs[2].entities[0].power == 1
+    assert sink.events[-1][3]["on"] is True
+    await hub.update_brightness(devs[2], 0)
+    assert devs[2].entities[0].power == 0 and sink.events[-1][3]["on"] is False
