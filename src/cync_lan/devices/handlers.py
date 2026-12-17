@@ -468,10 +468,13 @@ class PacketHandlersMixin:
                         )
                         # dynamically add the MITM mode button for nodes that are connected via TCP
                         self.mitm_button_added = True
-                        await g.mqtt_client.add_mitm_button(node_repr)
+                        await g.ncync_server.sinks.add_mitm_button(node_repr)
                         # check mqtt mitm button retain state
-                        payload = await g.mqtt_client.get_startup_topic_state(
-                            f"{g.mqtt_client.topic}/status/{node_repr.home_id}-{node_repr.id}/mitm")
+                        sinks = g.ncync_server.sinks
+                        payload = None
+                        if sinks.topic:
+                            payload = await sinks.get_startup_topic_state(
+                                f"{sinks.topic}/status/{node_repr.home_id}-{node_repr.id}/mitm")
                         if payload is not None:
                             # Find the TCP device instance and trigger start/stop
                             tcp_pool = g.ncync_server.get_dev_tcp_pool_sync()
@@ -484,7 +487,7 @@ class PacketHandlersMixin:
                     elif self.node:
                         if self.mitm_button_added is False:
                             self.mitm_button_added = True
-                            await g.mqtt_client.add_mitm_button(node_repr)
+                            await g.ncync_server.sinks.add_mitm_button(node_repr)
                         if self.node.id != dev_id:
                             logger.warning(
                                 f"{self.lp}0x73: node_id MISMATCH "

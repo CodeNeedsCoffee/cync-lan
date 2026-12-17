@@ -8,6 +8,7 @@ import pytest_asyncio
 from cync_lan import mqtt_client as m
 from cync_lan.devices.device import CyncDevice
 from cync_lan.metadata.model_info import device_type_map
+from cync_lan.sinks import SinkHub
 from cync_lan.structs import EntityState
 
 
@@ -47,7 +48,8 @@ async def test_mesh_status_for_an_unknown_type_does_not_block_the_next_device(cl
     same AttributeError for a deviceType model_info does not know: the whole mesh packet was dropped, so status from the KNOWN
     devices in it stopped too (reported in #48 with two type-171 bulbs in a 19-device mesh). Each status must publish."""
     assert 250 not in device_type_map
-    m.g.mqtt_client = client
+    m.g.ncync_server.sinks = SinkHub(mqtt=client)
+    m.g.ncync_server.sinks.server = m.g.ncync_server
     m.g.tasks = []
     client.pub_online = AsyncMock(return_value=True)
     unknown, known = CyncDevice(1, dev_type=250, name="new bulb", entities={}), CyncDevice(2, dev_type=75, name="string", entities={})

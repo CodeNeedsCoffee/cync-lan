@@ -15,6 +15,7 @@ import pytest_asyncio
 
 from cync_lan import server as server_mod
 from cync_lan.devices.device import CyncDevice
+from cync_lan.sinks import SinkHub
 from cync_lan.stats import stats
 from cync_lan.structs import GlobalObject
 
@@ -40,13 +41,12 @@ async def env():
         published.append((dev_id, value))
 
     server_mod.nCyncServer._instance = None
-    g.mqtt_client = SimpleNamespace(pub_online=pub_online, publish=None)
     g.tasks = []
     stats.reset()
     devices = {i: CyncDevice(i) for i in (1, 2, 3)}
     for d in devices.values():
         d._online = True
-    srv = server_mod.nCyncServer(devices)
+    srv = server_mod.nCyncServer(devices, sinks=SinkHub(mqtt=SimpleNamespace(pub_online=pub_online, publish=None)))
     srv.tcp_connections = {f"10.0.0.{i}": FakeSession(f"10.0.0.{i}") for i in range(1, 10)}
     g.ncync_server = srv
     return srv, devices, published
@@ -131,9 +131,9 @@ async def test_a_valid_report_clears_the_votes(env):
     async def parse_entity_state(*a, **k):
         return True
 
-    g.mqtt_client.parse_entity_state = parse_entity_state
+    srv.sinks.mqtt.parse_entity_state = parse_entity_state
     g.last_valid_state_ts = 0
-    e = SimpleNamespace(recently_seen=1, name="bulb", sub_id=0)
+    e = SimpleNamespace(recently_seen=1, name="bulb", sub_id=0, dev_id=1)
     await dev.handle_entity_update(e, from_pkt="0x83", bridge_ip="10.0.0.1")
     assert dev.stale_voters == set() and dev.num_late_states == 0
 

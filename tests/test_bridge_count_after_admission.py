@@ -11,6 +11,7 @@ import pytest_asyncio
 
 from cync_lan import server as server_mod
 from cync_lan.devices.session import CyncTCPSession
+from cync_lan.sinks import SinkHub
 from cync_lan.structs import GlobalObject
 
 g = GlobalObject()
@@ -42,15 +43,13 @@ async def srv(monkeypatch):
 
     monkeypatch.setattr(CyncTCPSession, "start_tasks", no_tasks)
     server_mod.nCyncServer._instance = None
-    s = server_mod.nCyncServer({})
+    s = server_mod.nCyncServer({}, sinks=SinkHub(mqtt=SimpleNamespace(publish=AsyncMock(), topic="cync_lan")))
     g.ncync_server = s
-    g.mqtt_client = SimpleNamespace(publish=AsyncMock())
     yield s
-    g.mqtt_client = None
 
 
 def last_published_count():
-    counts = [c.args[1].decode() for c in g.mqtt_client.publish.await_args_list
+    counts = [c.args[1].decode() for c in g.ncync_server.sinks.mqtt.publish.await_args_list
               if c.args[0].endswith("/status/bridge/tcp_devices/connected")]
     return counts[-1] if counts else None
 

@@ -7,6 +7,7 @@ import uvloop
 
 from cync_lan.const import CYNC_LOG_NAME, CYNC_SRV_HOST, CYNC_SRV_PORT
 from cync_lan.devices import CyncDevice, CyncTCPSession
+from cync_lan.sinks import SinkHub
 from cync_lan.stats import stats
 from cync_lan.structs import GlobalObject
 
@@ -54,7 +55,7 @@ class nCyncServer:
 
     async def revote_offline(self) -> int:
         """Re-run every device's stale vote against the current TCP pool (called when a device session closes)."""
-        if g.mqtt_client is None:
+        if not self.sinks.mqtt and not self.sinks.sinks:
             return 0
         live_ips = [d.ip_address for d in await self.get_dev_tcp_pool()]
         return sum(dev.revote_stale(live_ips) for dev in self.node_devices.values())
@@ -62,8 +63,11 @@ class nCyncServer:
     def get_dev_tcp_pool_sync(self):
         return [d for d in self.tcp_connections.values() if self._is_bridge(d)]
 
-    def __init__(self, node_map: Dict[int, "CyncDevice"]):
+    def __init__(self, node_map: Dict[int, "CyncDevice"], sinks: Optional[SinkHub] = None):
         self.node_devices: Dict[int, "CyncDevice"] = node_map
+        # where device state goes (MQTT and/or the local API); an empty hub just updates the model
+        self.sinks: SinkHub = sinks if sinks is not None else SinkHub()
+        self.sinks.server = self
         self.tcp_connections = {}
         self.app_tcp_connections = {}
         self.tcp_conn_attempts: dict = {}
@@ -99,11 +103,7 @@ class nCyncServer:
                         f"{lp} Removed TCP device {device.ip_address} from server.tcp_devices."
                     )
                     # "state_topic": f"{self.topic}/status/bridge/tcp_devices/connected",
-                    if g.mqtt_client is not None:
-                        await g.mqtt_client.publish(
-                            f"{g.env.mqtt_topic}/status/bridge/tcp_devices/connected",
-                            str(len(self.tcp_connections)).encode(),
-                        )
+                    await self.sinks.bridge_status("tcp_devices_connected", len(self.tcp_connections))
             else:
                 logger.warning(
                     f"{lp} Device {device.ip_address} not found in TCP devices."
@@ -124,20 +124,9 @@ class nCyncServer:
 
     async def _update_app_stats(self):
         """Publish count and IPs of connected apps."""
-        if not g.mqtt_client:
-            return
-        apps = self.app_tcp_connections.values()
-        # app_ips = [d.ip_address for d in apps]
         # todo: add app ip addresses as an attribute
-        await g.mqtt_client.publish(
-            f"{g.env.mqtt_topic}/status/bridge/apps/connected", str(len(apps)).encode()
-        )
-
-        devs = self.get_dev_tcp_pool_sync()
-        await g.mqtt_client.publish(
-            f"{g.env.mqtt_topic}/status/bridge/tcp_devices/connected",
-            str(len(devs)).encode(),
-        )
+        await self.sinks.bridge_status("apps_connected", len(self.app_tcp_connections))
+        await self.sinks.bridge_status("tcp_devices_connected", len(self.get_dev_tcp_pool_sync()))
 
 
     async def create_ssl_context(self):
@@ -197,11 +186,7 @@ class nCyncServer:
             )
             self.running = True
             try:
-                if g.mqtt_client:
-                    await g.mqtt_client.publish(
-                        f"{g.env.mqtt_topic}/status/bridge/tcp_server/running",
-                        "ON".encode(),
-                    )
+                await self.sinks.bridge_status("tcp_server_running", True)
                 async with self._server:
                     await self._server.serve_forever()
             except asyncio.CancelledError as ce:
@@ -246,11 +231,7 @@ class nCyncServer:
                     logger.debug(f"{lp} shutting down NOW...")
                     self._server.close()
                     await self._server.wait_closed()
-                    if g.mqtt_client:
-                        await g.mqtt_client.publish(
-                            f"{g.env.mqtt_topic}/status/bridge/tcp_server/running",
-                            "OFF".encode(),
-                        )
+                    await self.sinks.bridge_status("tcp_server_running", False)
                     logger.debug(f"{lp} shut down!")
                 else:
                     logger.debug(f"{lp} not running!")

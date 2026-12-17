@@ -9,6 +9,7 @@ import tzlocal
 from cync_lan import __version__
 
 __all__ = [
+    "CYNC_MQTT_ENABLED",
     "CYNC_EXPORT_HOST",
     "CYNC_OVERWRITE_CONFIG_FILE",
     "CYNC_EXPORT_HOST",
@@ -151,6 +152,8 @@ CYNC_MESH_REFRESH_SECS: float = parse_mesh_refresh_secs(os.environ.get("CYNC_MES
 CYNC_TCP_WHITELIST: Optional[Union[str, List[Optional[str]]]] = os.environ.get(
     "CYNC_TCP_WHITELIST"
 )
+# no: run without a broker (state goes only to the other sinks, e.g. the local API)
+CYNC_MQTT_ENABLED: bool = os.environ.get("CYNC_MQTT_ENABLED", "yes").casefold() in YES_ANSWER
 CYNC_MQTT_HOST = os.environ.get("CYNC_MQTT_HOST", "homeassistant.local")
 CYNC_MQTT_PORT = os.environ.get("CYNC_MQTT_PORT", 1883)
 CYNC_MQTT_USER = os.environ.get("CYNC_MQTT_USER")

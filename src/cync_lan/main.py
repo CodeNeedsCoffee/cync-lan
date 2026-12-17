@@ -17,6 +17,7 @@ from cync_lan.const import (
     CYNC_DEBUG,
     CYNC_ENABLE_EXPORTER,
     CYNC_LOG_NAME,
+    CYNC_MQTT_ENABLED,
     CYNC_POWERCALC_PROFILES_DIR,
     CYNC_SECRET_KEY,
     CYNC_VERSION,
@@ -30,6 +31,7 @@ from cync_lan.exporter import ExportServer
 from cync_lan.mqtt_client import MQTTClient
 from cync_lan.powercalc import write_profiles as write_powercalc_profiles
 from cync_lan.server import nCyncServer
+from cync_lan.sinks import SinkHub
 from cync_lan.structs import GlobalObject
 from cync_lan.supervisor import supervise
 from cync_lan.utils import (
@@ -129,15 +131,20 @@ class CyncLAN:
                     f"will not start; visit the export page to create a new config file."
                 )
         if nodes is not None:
-            g.ncync_server = nCyncServer(nodes)
-            g.mqtt_client = MQTTClient()
-            g.mqtt_client.start_task = m_start = asyncio.Task(
-                g.mqtt_client.start(), name=MQTT_CLIENT_START_TASK_NAME
-            )
+            sinks = SinkHub()
+            if CYNC_MQTT_ENABLED:
+                g.mqtt_client = sinks.mqtt = MQTTClient()
+                g.mqtt_client.start_task = m_start = asyncio.Task(
+                    g.mqtt_client.start(), name=MQTT_CLIENT_START_TASK_NAME
+                )
+                tasks.append(m_start)
+            else:
+                logger.info(f"{lp} MQTT is disabled (CYNC_MQTT_ENABLED=no)")
+            g.ncync_server = nCyncServer(nodes, sinks=sinks)
             g.ncync_server.start_task = n_start = asyncio.Task(
                 g.ncync_server.start(), name=nCYNC_START_TASK_NAME
             )
-            tasks.extend([m_start, n_start])
+            tasks.append(n_start)
         elif not cfg_file.exists():
             logger.error(
                 f"{lp} Cync config file not found at {cfg_file.as_posix()}. Please migrate "

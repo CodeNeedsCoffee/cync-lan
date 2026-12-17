@@ -811,3 +811,14 @@ def effective_model_id(
     if info and info.model_id and info.model_id.strip():
         return info.model_id.strip()
     return f"cync_type_{device_type}"
+
+
+def has_capability(device, name: str) -> bool:
+    """True if the device's type metadata declares capability `name`.
+
+    Some deviceTypes in model_info have metadata but no `capabilities` (e.g. 148,
+    151, 152), so `device.metadata.capabilities.<name>` must never be read directly.
+    """
+    metadata = getattr(device, "metadata", None)
+    capabilities = getattr(metadata, "capabilities", None)
+    return bool(getattr(capabilities, name, False))

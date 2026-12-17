@@ -94,8 +94,10 @@ class TestOnePacket(unittest.IsolatedAsyncioTestCase):
                 return True
             return f
 
-        device_mod.g.mqtt_client = SimpleNamespace(update_temperature=upd("temp"), update_rgb=upd("rgb"),
-                                                   update_brightness=upd("bri"))
+        old_server = device_mod.g.ncync_server
+        self.addCleanup(setattr, device_mod.g, "ncync_server", old_server)
+        device_mod.g.ncync_server = SimpleNamespace(sinks=SimpleNamespace(
+            update_temperature=upd("temp"), update_rgb=upd("rgb"), update_brightness=upd("bri")))
         self.node = SimpleNamespace(lp="t:", is_sol_lamp=False, send_command=send_command)
 
     async def test_color_temp_packet_carries_brightness(self):

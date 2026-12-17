@@ -299,11 +299,9 @@ class CyncDevice:
             raise TypeError(f"Online status must be a boolean, got: {type(value)}")
         if value != self._online:
             self._online = value
-            g.tasks.append(
-                asyncio.get_running_loop().create_task(
-                    g.mqtt_client.pub_online(self.id, value)
-                )
-            )
+            sinks = getattr(g.ncync_server, "sinks", None)
+            if sinks is not None:
+                g.tasks.append(asyncio.get_running_loop().create_task(sinks.pub_online(self.id, value)))
 
     @property
     def state(self):
@@ -516,7 +514,7 @@ class CyncDevice:
         self.num_late_states = 0
         self.entities[e_state.sub_id] = e_state
         g.ncync_server.node_devices[self.id] = self
-        return await g.mqtt_client.parse_entity_state(e_state, from_pkt=from_pkt)
+        return await g.ncync_server.sinks.parse_entity_state(e_state, from_pkt=from_pkt)
 
     def get_ctrl_msg_id_bytes(self):
         """
@@ -603,7 +601,7 @@ class CyncDevice:
         try:
             await self.set_brightness(
                 perc,
-                callback=partial(g.mqtt_client.update_fan_percent, self, perc)
+                callback=partial(g.ncync_server.sinks.update_fan_percent, self, perc)
             )
         except asyncio.CancelledError as ce:
             raise ce
@@ -629,7 +627,7 @@ class CyncDevice:
         try:
             await self.set_brightness(
                 speed.to_perc(),
-                callback=partial(g.mqtt_client.update_fan_speed, self, speed)
+                callback=partial(g.ncync_server.sinks.update_fan_speed, self, speed)
             )
         except asyncio.CancelledError as ce:
             raise ce
@@ -654,7 +652,7 @@ class CyncDevice:
             message=None,
             sent_at=0.0,
             callback=partial(
-                g.mqtt_client.update_entity_power, self, state, _sub_id
+                g.ncync_server.sinks.update_entity_power, self, state, _sub_id
             ),
         )
         await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)
@@ -676,7 +674,7 @@ class CyncDevice:
             # 8 bytes, all unsigned chars
             payload = struct.pack(">BBBBBBBB", 0x11, 0x02, 0x01, bri, 0xFF, 0xFF, 0xFF, 0xFF)
         if callback is None:
-            callback = partial(g.mqtt_client.update_brightness, self, bri)
+            callback = partial(g.ncync_server.sinks.update_brightness, self, bri)
         m_cb = ControlMessageCallback(
             msg_id=0x00,
             message=None,
@@ -709,9 +707,9 @@ class CyncDevice:
             payload = struct.pack(
                 ">BBBBBBBB", 0x11, 0x02, 0x01, 0xFF if bri is None else bri, temp, 0x00, 0x00, 0x00
             )
-        cb = partial(g.mqtt_client.update_temperature, self, temp)
+        cb = partial(g.ncync_server.sinks.update_temperature, self, temp)
         if bri is not None and not self.is_sol_lamp:
-            cb = partial(_run_callbacks, cb, partial(g.mqtt_client.update_brightness, self, bri))
+            cb = partial(_run_callbacks, cb, partial(g.ncync_server.sinks.update_brightness, self, bri))
         m_cb = ControlMessageCallback(
             msg_id=0x00,
             message=None,
@@ -740,9 +738,9 @@ class CyncDevice:
         payload = struct.pack(
             ">BBBBBBBB", 0x11, 0x02, 0x01, 0xFF if bri is None else bri, 0xFE, red, green, blue
         )
-        cb = partial(g.mqtt_client.update_rgb, self, (red, green, blue))
+        cb = partial(g.ncync_server.sinks.update_rgb, self, (red, green, blue))
         if bri is not None:
-            cb = partial(_run_callbacks, cb, partial(g.mqtt_client.update_brightness, self, bri))
+            cb = partial(_run_callbacks, cb, partial(g.ncync_server.sinks.update_brightness, self, bri))
         m_cb = ControlMessageCallback(
             msg_id=0x00,
             message=None,
@@ -772,7 +770,7 @@ class CyncDevice:
             message=None,
             sent_at=0.0,
             callback=partial(
-                g.mqtt_client.update_effect, self, None if mode == RUN_MODE_EXIT else show
+                g.ncync_server.sinks.update_effect, self, None if mode == RUN_MODE_EXIT else show
             ),
         )
         await self.send_command(op, cmd_, _sub_id, payload, m_cb, lp)

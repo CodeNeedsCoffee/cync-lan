@@ -169,6 +169,7 @@ For the `yes` / `no` value, the user input is cast to a lower case string stripp
 | `CYNC_ACCOUNT_USERNAME`      | Cync account username (email) *Required* for the export web app                                                |                                       | str  |
 | `CYNC_ACCOUNT_PASSWORD`      | Cync account password *Required* for the export web app                                                        |                                       | str  |
 | `CYNC_OVERWRITE_CONFIG_FILE` | On export, overwrite `cync_mesh.yaml` or use a numbered system: `*_1.yaml`, `*_2.yaml`, etc.                   | `yes`                                 | str  |
+| `CYNC_MQTT_ENABLED`          | Connect to an MQTT broker; `no` runs without one (use the local API instead)                                   | `yes`                                 | str  |
 | `CYNC_MQTT_HOST`             | Host of MQTT broker                                                                                            | `homeassistant.local`                 | str  |
 | `CYNC_MQTT_PORT`             | Port of MQTT broker                                                                                            | `1883`                                | int  |
 | `CYNC_MQTT_USER`             | Username for MQTT broker                                                                                       |                                       | str  |

@@ -40,6 +40,15 @@ from cync_lan.metadata.model_info import (
     DeviceClassification,
     device_type_map,
     effective_model_id,
+    has_capability,
+)
+from cync_lan.state import (
+    apply_brightness,
+    apply_power,
+    apply_rgb,
+    apply_temperature,
+    cync2kelvin,
+    kelvin2cync,
 )
 from cync_lan.stats import stats
 from cync_lan.structs import EntityState, FanSpeed, GlobalObject
@@ -78,17 +87,6 @@ def parse_int(value) -> Optional[int]:
 
 def clamp(value: int, lo: int, hi: int) -> int:
     return max(lo, min(hi, value))
-
-
-def has_capability(device, name: str) -> bool:
-    """True if the device's type metadata declares capability `name`.
-
-    Some deviceTypes in model_info have metadata but no `capabilities` (e.g. 148,
-    151, 152), so `device.metadata.capabilities.<name>` must never be read directly.
-    """
-    metadata = getattr(device, "metadata", None)
-    capabilities = getattr(metadata, "capabilities", None)
-    return bool(getattr(capabilities, name, False))
 
 
 def format_fw_version(version) -> str:
@@ -834,12 +832,8 @@ class MQTTClient:
         self, node: CyncDevice, state: int, sub_id: Optional[int] = None
     ) -> bool:
         """Update the device state and publish to MQTT for HASS devices to update."""
-        node.online = True
-        _id = sub_id if sub_id is not None else 0
-        entity = self._entity_for(node, _id)
-        if entity is None:
+        if apply_power(node, state, sub_id) is None:
             return False
-        entity.power = state
         power_status = "OFF" if state == 0 else "ON"
         mqtt_tgt_state = {"state": power_status}
         if node.is_plug or node.is_switch:
@@ -852,12 +846,8 @@ class MQTTClient:
         self, node: CyncDevice, bri: int, sub_id: Optional[int] = None
     ) -> bool:
         """Update the device brightness and publish to MQTT for HASS devices to update."""
-        node.online = True
-        _id = sub_id if sub_id is not None else 0
-        entity = self._entity_for(node, _id)
-        if entity is None:
+        if apply_brightness(node, bri, sub_id) is None:
             return False
-        entity.brightness = bri
         state = "ON"
         if bri == 0:
             state = "OFF"
@@ -911,26 +901,16 @@ class MQTTClient:
         self, node: CyncDevice, temp: int, sub_id: Optional[int] = None
     ) -> bool:
         """Update the device temperature and publish to MQTT for HASS devices to update."""
-        node.online = True
-        _id = sub_id if sub_id is not None else 0
-        entity = self._entity_for(node, _id)
-        if entity is None:
+        if apply_temperature(node, temp, sub_id) is None:
             return False
-
-        if node.supports_temperature:
-            mqtt_dev_state = {
-                "state": "ON",
-                "color_mode": "color_temp",
-                "color_temp": self.cync2kelvin(temp, node),
-            }
-            entity.temperature = temp
-            entity.red = 0
-            entity.green = 0
-            entity.blue = 0
-            return await self.pub_entity_state(
-                node, json.dumps(mqtt_dev_state).encode(), sub_id
-            )
-        return False
+        mqtt_dev_state = {
+            "state": "ON",
+            "color_mode": "color_temp",
+            "color_temp": self.cync2kelvin(temp, node),
+        }
+        return await self.pub_entity_state(
+            node, json.dumps(mqtt_dev_state).encode(), sub_id
+        )
 
     async def update_effect(
         self, node: CyncDevice, effect: Optional[str], sub_id: Optional[int] = None
@@ -945,34 +925,16 @@ class MQTTClient:
         self, node: CyncDevice, rgb: tuple[int, int, int], sub_id: Optional[int] = None
     ) -> bool:
         """Update the device RGB and publish to MQTT for HASS devices to update. Intended for callbacks"""
-        node.online = True
-        _id = sub_id if sub_id is not None else 0
-        entity = self._entity_for(node, _id)
-        if entity is None:
+        if apply_rgb(node, rgb, sub_id) is None:
             return False
-
-        if node.supports_rgb and (
-            any(
-                [
-                    rgb[0] is not None,
-                    rgb[1] is not None,
-                    rgb[2] is not None,
-                ]
-            )
-        ):
-            mqtt_tgt_state = {
-                "state": "ON",
-                "color_mode": "rgb",
-                "color": {"r": rgb[0], "g": rgb[1], "b": rgb[2]},
-            }
-            entity.red = rgb[0]
-            entity.green = rgb[1]
-            entity.blue = rgb[2]
-            entity.temperature = 254
-            return await self.pub_entity_state(
-                node, json.dumps(mqtt_tgt_state).encode(), sub_id
-            )
-        return False
+        mqtt_tgt_state = {
+            "state": "ON",
+            "color_mode": "rgb",
+            "color": {"r": rgb[0], "g": rgb[1], "b": rgb[2]},
+        }
+        return await self.pub_entity_state(
+            node, json.dumps(mqtt_tgt_state).encode(), sub_id
+        )
 
     async def pub_entity_state(
         self,
@@ -1815,39 +1777,11 @@ class MQTTClient:
 
     def kelvin2cync(self, k: int, node: CyncDevice):
         """Convert Kelvin value to Cync white temp (0-100) with step size: 1"""
-        max_k = CYNC_MAXK
-        min_k = CYNC_MINK
-        if node.metadata and node.metadata.characteristics:
-            if node.metadata.characteristics.min_kelvin:
-                min_k = node.metadata.characteristics.min_kelvin
-            if node.metadata.characteristics.max_kelvin:
-                max_k = node.metadata.characteristics.max_kelvin
-        if k < min_k:
-            return 0
-        elif k > max_k:
-            return 100
-        scale = 100 / (max_k - min_k)
-        ret = int(scale * (k - min_k))
-        # logger.debug(f"{self.lp} Converting Kelvin: {k} using scale: {scale} (max_k={max_k}, min_k={min_k}) -> return value: {ret}")
-        return ret
+        return kelvin2cync(k, node)
 
     def cync2kelvin(self, ct: int, node: CyncDevice):
         """Convert Cync white temp (0-100) to Kelvin value"""
-        max_k = CYNC_MAXK
-        min_k = CYNC_MINK
-        if node.metadata and node.metadata.characteristics:
-            if node.metadata.characteristics.min_kelvin:
-                min_k = node.metadata.characteristics.min_kelvin
-            if node.metadata.characteristics.max_kelvin:
-                max_k = node.metadata.characteristics.max_kelvin
-        if ct <= 0:
-            return min_k
-        elif ct >= 100:
-            return max_k
-        scale = (max_k - min_k) / 100
-        ret = min_k + int(scale * ct)
-        # logger.debug(f"{self.lp} Converting Cync temp: {ct} using scale: {scale} (max_k={max_k}, min_k={min_k}) -> return value: {ret}")
-        return ret
+        return cync2kelvin(ct, node)
 
     async def get_startup_topic_state(self, topic_str: str, timeout_seconds: float = 3.0) -> Optional[str]:
         """

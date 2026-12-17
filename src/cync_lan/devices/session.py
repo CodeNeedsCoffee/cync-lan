@@ -124,7 +124,7 @@ class CyncTCPSession(ProxyMixin, PacketHandlersMixin):
         if self.mitm_mode is True:
             logger.debug(f"{lp} MITM mode is active, making sure the proxy is started...")
             if self.node:
-                await g.mqtt_client.add_mitm_button(self.node)
+                await g.ncync_server.sinks.add_mitm_button(self.node)
             if not self.is_proxy_good():
                 await self.stop_proxy()
                 await asyncio.sleep(0.25)
@@ -555,8 +555,8 @@ class CyncTCPSession(ProxyMixin, PacketHandlersMixin):
         # only the node's CURRENT session may delete its switch (a stale session closing after the device reconnected
         # from another IP would delete the new session's switch)
         current = getattr(self.node, "tcp_session", None) if self.node else None
-        if self.node and remove_mitm_button and g.mqtt_client and (current is None or current is self):
-            await g.mqtt_client.remove_mitm_button(self.node)
+        if self.node and remove_mitm_button and g.ncync_server and (current is None or current is self):
+            await g.ncync_server.sinks.remove_mitm_button(self.node)
         self.closing = False
         self._closed = True
         if self.ip_address in g.ncync_server.tcp_connections:

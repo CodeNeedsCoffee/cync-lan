@@ -12,6 +12,7 @@ import pytest_asyncio
 
 from cync_lan import server as server_mod
 from cync_lan.devices.session import CyncTCPSession
+from cync_lan.sinks import SinkHub
 from cync_lan.structs import GlobalObject
 
 g = GlobalObject()
@@ -40,11 +41,10 @@ class FakeWriter:
 @pytest_asyncio.fixture
 async def srv():
     server_mod.nCyncServer._instance = None
-    s = server_mod.nCyncServer({})
+    fake_mqtt = SimpleNamespace(remove_mitm_button=AsyncMock(), add_mitm_button=AsyncMock(), publish=AsyncMock(), topic="cync_lan")
+    s = server_mod.nCyncServer({}, sinks=SinkHub(mqtt=fake_mqtt))
     g.ncync_server = s
-    g.mqtt_client = SimpleNamespace(remove_mitm_button=AsyncMock(), add_mitm_button=AsyncMock(), publish=AsyncMock())
     yield s
-    g.mqtt_client = None
 
 
 def node(nid=1):
@@ -59,7 +59,7 @@ async def test_closing_a_superseded_session_keeps_the_switch(srv):
     new.node = n
     n.tcp_session = new                     # the node now lives on the new session
     await old.close()
-    g.mqtt_client.remove_mitm_button.assert_not_called()
+    g.ncync_server.sinks.mqtt.remove_mitm_button.assert_not_called()
 
 
 async def test_closing_the_current_session_removes_the_switch(srv):
@@ -68,7 +68,7 @@ async def test_closing_the_current_session_removes_the_switch(srv):
     sess.node = n
     n.tcp_session = sess
     await sess.close()
-    g.mqtt_client.remove_mitm_button.assert_awaited_once()
+    g.ncync_server.sinks.mqtt.remove_mitm_button.assert_awaited_once()
 
 
 async def test_reused_session_rearms_its_switch(srv):
@@ -90,5 +90,5 @@ async def test_replacing_a_session_from_the_same_ip_keeps_the_switch(srv, monkey
     existing.mitm_button_added = True
     srv.tcp_connections["10.0.0.9"] = existing
     await srv._register_new_connection(FakeReader(), FakeWriter("10.0.0.9"))
-    g.mqtt_client.remove_mitm_button.assert_not_called()
+    g.ncync_server.sinks.mqtt.remove_mitm_button.assert_not_called()
     assert srv.tcp_connections["10.0.0.9"] is existing and existing.mitm_button_added is False
