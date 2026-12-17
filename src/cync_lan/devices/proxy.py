@@ -182,17 +182,18 @@ class ProxyMixin:
             while self.cloud_reader:
                 data = await self.cloud_reader.read(STREAM_CHUNK_SIZE)
                 if not data:
-                    pass
-                else:
-                    self.proxy_last_packet_ts = time.time()
-                    self.mitm_logger.debug(
-                        format_socat_style(
-                            data, "from_cloud", self.ip_address, self.mitm_bytes_from_cloud
-                        )
+                    # EOF: the cloud closed its side. Every further read() returns b"" at once, so stop here
+                    logger.info(f"{lp} the Cync cloud closed the proxied connection")
+                    break
+                self.proxy_last_packet_ts = time.time()
+                self.mitm_logger.debug(
+                    format_socat_style(
+                        data, "from_cloud", self.ip_address, self.mitm_bytes_from_cloud
                     )
-                    self.mitm_bytes_from_cloud += len(data)
-                    self.writer.write(data)
-                    await self.writer.drain()
+                )
+                self.mitm_bytes_from_cloud += len(data)
+                self.writer.write(data)
+                await self.writer.drain()
         except asyncio.CancelledError:
             logger.debug(f"{lp} Cloud proxy task CANCELED cleanly, re-raising...")
             raise
