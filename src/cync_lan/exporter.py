@@ -393,6 +393,7 @@ class ExportServer:
                     f"{g.env.mqtt_topic}/status/bridge/export_server/running",
                     "OFF".encode(),
                 )
-                if self.start_task and not self.start_task.done():
-                    logger.debug(f"{lp} FINISHING: Cancelling start task")
-                    self.start_task.cancel()
+            # with or without MQTT: a start task left to finish on its own looks like a crash to the supervisor
+            if self.start_task and not self.start_task.done():
+                logger.debug(f"{lp} FINISHING: Cancelling start task")
+                self.start_task.cancel()

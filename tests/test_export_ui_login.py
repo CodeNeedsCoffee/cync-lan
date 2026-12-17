@@ -105,3 +105,18 @@ def test_status_reports_a_saved_login(client):
 
 def test_status_needs_the_page_token(client):
     assert client.get("/api/export/status", headers={"Authorization": "Bearer wrong"}).status_code == 401
+
+
+async def test_export_server_stop_cancels_its_task_without_mqtt(monkeypatch):
+    """With MQTT off, stop() left the start task running to completion, so the supervisor saw the exporter
+    'exit unexpectedly' and the process exited 1 on every SIGTERM."""
+    import asyncio
+
+    monkeypatch.setattr(exporter.g, "mqtt_client", None)
+    srv = object.__new__(exporter.ExportServer)
+    srv.lp = "t:"
+    srv.uvi_server = SimpleNamespace(shutdown=AsyncMock())
+    srv.start_task = asyncio.create_task(asyncio.sleep(30))
+    await srv.stop()
+    await asyncio.gather(srv.start_task, return_exceptions=True)
+    assert srv.start_task.cancelled()
