@@ -5,20 +5,41 @@
 
 ## Bridge side
 
-Set these in the bridge's environment:
+The bridge needs two secrets: `CYNC_API_TOKEN` turns the API on, and `CYNC_SECRET_KEY` lets it sign in to the Cync
+cloud for the device export. Keep them in Docker secrets rather than the environment:
 
-```
-CYNC_API_TOKEN=<a long random string>   # turns the API on
-CYNC_MQTT_ENABLED=no                     # optional: run without a broker
+```yaml
+services:
+  cync-lan:
+    environment:
+      CYNC_MQTT_ENABLED: "no"
+      CYNC_ENABLE_EXPORTER: "no"          # the export web page is not needed: HA runs the export
+      CYNC_API_TOKEN_FILE: /run/secrets/cync_api_token
+      CYNC_SECRET_KEY_FILE: /run/secrets/cync_secret_key
+    secrets: [cync_api_token, cync_secret_key]
+secrets:
+  cync_api_token: {file: ./secrets/api_token}
+  cync_secret_key: {file: ./secrets/secret_key}
 ```
 
-The API listens on port 23780 (`CYNC_API_PORT`). Check it works with `curl http://<bridge>:23780/api/health`.
+The API listens on port 23780 (`CYNC_API_PORT`). The bridge restarts itself after an export, so give the
+container a restart policy (`restart: unless-stopped`).
 
 ## Home Assistant side
 
 1. Copy `custom_components/cync_lan` into `<config>/custom_components/` and restart Home Assistant.
 2. Go to **Settings → Devices & services → Add integration → Cync LAN**.
-3. Enter the bridge host, the port and the token.
+3. Enter the bridge host, the port and the API token.
+4. If the bridge has no device list yet, the setup continues:
+   - **Sign in to Cync:** your Cync app email and password.
+   - **Enter the code:** Cync emails you a code.
+   The bridge exports your devices and restarts, and the integration loads once it's back.
+   The password goes to the Cync cloud once. It isn't stored by Home Assistant or the bridge; only an encrypted
+   cloud token is kept on the bridge.
+
+**Re-exporting** after you add or rename devices in the Cync app: open the integration, click **Configure**, and
+choose **Export again with the saved login**. Choose **Sign in again** if the saved login has expired.
+The bridge restarts, entities are briefly unavailable, and new devices appear.
 
 What you get:
 

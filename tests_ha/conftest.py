@@ -56,29 +56,67 @@ class FakeMesh:
         return fut
 
 
-@pytest.fixture
-async def bridge(monkeypatch, socket_enabled):
+def fake_cloud(logged_in=False):
+    from unittest.mock import AsyncMock
+    return SimpleNamespace(
+        check_token=AsyncMock(return_value=logged_in),
+        request_otp=AsyncMock(return_value=True),
+        send_otp=AsyncMock(return_value=True),
+        export_config_file=AsyncMock(return_value=True),
+    )
+
+
+async def _start_bridge(monkeypatch, with_devices: bool, cloud):
     g = GlobalObject()
     server_mod.nCyncServer._instance = None
     g.tasks = []
     mesh = FakeMesh()
     monkeypatch.setattr(CyncDevice, "send_command",
                         lambda self, *a: mesh.send_command(self, *a))
+    monkeypatch.setattr(api_mod, "RESTART_DELAY", 0)
     devices = {1: _device(1, RGB_BULB, "Desk Light"), 2: _device(2, WHITE_BULB, "Hall Light"),
-               3: _device(3, PLUG, "Coffee Plug"), 4: _device(4, FAN, "Bedroom Fan")}
+               3: _device(3, PLUG, "Coffee Plug"), 4: _device(4, FAN, "Bedroom Fan")} if with_devices else {}
     hub = SinkHub()
-    srv = server_mod.nCyncServer(devices, sinks=hub)
-    g.ncync_server = srv
-    api = api_mod.LocalApi(srv, TOKEN, host="127.0.0.1", port=0, command_timeout=0.5)
-    hub.add_sink(api)
+    srv = None
+    if with_devices:
+        srv = server_mod.nCyncServer(devices, sinks=hub)
+        g.ncync_server = srv
+    restarted = asyncio.Event()
+
+    async def on_new_config():
+        restarted.set()
+
+    api = api_mod.LocalApi(srv, TOKEN, host="127.0.0.1", port=0, command_timeout=0.5,
+                           cloud=cloud, on_new_config=on_new_config)
+    if srv is not None:
+        hub.add_sink(api)
     runner = api_mod.web.AppRunner(api.make_app())
     await runner.setup()
     site = api_mod.web.TCPSite(runner, "127.0.0.1", 0)
     await site.start()
     port = site._server.sockets[0].getsockname()[1]
-    yield SimpleNamespace(api=api, hub=hub, mesh=mesh, devices=devices, port=port, runner=runner, site=site)
-    await api.stop()
-    await runner.cleanup()
-    for t in g.tasks:
+    return SimpleNamespace(api=api, hub=hub, mesh=mesh, devices=devices, port=port, runner=runner, site=site,
+                           cloud=cloud, restarted=restarted, g=g)
+
+
+async def _stop_bridge(b):
+    await b.api.stop()
+    await b.runner.cleanup()
+    for t in b.g.tasks:
         t.cancel()
-    g.tasks = []
+    b.g.tasks = []
+
+
+@pytest.fixture
+async def bridge(monkeypatch, socket_enabled):
+    b = await _start_bridge(monkeypatch, True, fake_cloud(logged_in=True))
+    yield b
+    await _stop_bridge(b)
+
+
+@pytest.fixture
+async def empty_bridge(monkeypatch, socket_enabled):
+    """A bridge before its first export: no device list, export available."""
+    b = await _start_bridge(monkeypatch, False, fake_cloud(logged_in=False))
+    yield b
+    await _stop_bridge(b)

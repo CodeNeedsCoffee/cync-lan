@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect to a cync-lan bridge",
-        "description": "The bridge must run with CYNC_API_TOKEN set. See docs/api.md.",
+        "description": "The bridge must run with CYNC_API_TOKEN set. See docs/home_assistant.md.",
         "data": {
           "host": "Host",
           "port": "Port",
@@ -13,6 +13,21 @@
           "host": "Address of the machine running cync-lan",
           "port": "CYNC_API_PORT (default 23780)",
           "token": "The CYNC_API_TOKEN value"
+        }
+      },
+      "cloud_login": {
+        "title": "Sign in to Cync",
+        "description": "The bridge has no device list yet (or you chose to sign in again). Sign in with your Cync app account; Cync emails you a code next. The password is used once and not stored in Home Assistant.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "cloud_code": {
+        "title": "Enter the code",
+        "description": "Cync sent a code to {email}. The bridge exports your devices and restarts; this takes up to a minute.",
+        "data": {
+          "code": "Code"
         }
       },
       "reauth_confirm": {
@@ -25,11 +40,63 @@
     },
     "error": {
       "cannot_connect": "Could not reach the bridge",
-      "invalid_auth": "The bridge rejected the token"
+      "invalid_auth": "The bridge rejected the token",
+      "code_not_sent": "Cync did not send a code. Check the email address.",
+      "login_failed": "Sign-in failed. Check the email, password and code.",
+      "invalid_code": "The code must be 4-10 digits",
+      "cloud_error": "The Cync cloud request failed. Try again in a moment.",
+      "export_failed": "The export failed. See the bridge log.",
+      "unknown": "Unexpected error. See the Home Assistant log."
     },
     "abort": {
       "already_configured": "This bridge is already set up",
-      "reauth_successful": "Token updated"
+      "reauth_successful": "Token updated",
+      "no_devices": "The bridge has no device list and cannot export one (CYNC_SECRET_KEY is not set)."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Cync devices",
+        "description": "Export the device list from your Cync account again, for example after adding or renaming devices in the Cync app. The bridge restarts to load it.",
+        "menu_options": {
+          "reexport": "Export again with the saved login",
+          "cloud_login": "Sign in again"
+        }
+      },
+      "reexport": {
+        "title": "Export devices",
+        "description": "Export the device list with the saved Cync login. The bridge restarts afterwards; entities are briefly unavailable."
+      },
+      "cloud_login": {
+        "title": "Sign in to Cync",
+        "description": "The bridge has no device list yet (or you chose to sign in again). Sign in with your Cync app account; Cync emails you a code next. The password is used once and not stored in Home Assistant.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "cloud_code": {
+        "title": "Enter the code",
+        "description": "Cync sent a code to {email}. The bridge exports your devices and restarts; this takes up to a minute.",
+        "data": {
+          "code": "Code"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the bridge",
+      "invalid_auth": "The bridge rejected the token",
+      "code_not_sent": "Cync did not send a code. Check the email address.",
+      "login_failed": "Sign-in failed. Check the email, password and code.",
+      "invalid_code": "The code must be 4-10 digits",
+      "cloud_error": "The Cync cloud request failed. Try again in a moment.",
+      "export_failed": "The export failed. See the bridge log.",
+      "unknown": "Unexpected error. See the Home Assistant log."
+    },
+    "abort": {
+      "cannot_connect": "Not connected to the bridge",
+      "export_not_supported": "Export is off on this bridge (CYNC_SECRET_KEY is not set)."
     }
   }
 }

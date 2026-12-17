@@ -166,3 +166,54 @@ async def test_unload(hass, bridge):
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
     await settle(hass, lambda: not bridge.api.clients)
+
+
+async def test_first_setup_signs_in_and_exports(hass, empty_bridge):
+    b = empty_bridge
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "127.0.0.1", CONF_PORT: b.port, CONF_TOKEN: TOKEN})
+    assert result["step_id"] == "cloud_login"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"email": "me@example.com", "password": "pw-s3cret"})
+    assert result["step_id"] == "cloud_code"
+    b.cloud.request_otp.assert_awaited_once_with(email="me@example.com")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "123456"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert b.cloud.send_otp.await_args.kwargs == {"email": "me@example.com", "password": "pw-s3cret"}
+    assert "pw-s3cret" not in str(result["data"]) and "email" not in result["data"]
+    await asyncio.wait_for(b.restarted.wait(), 2)
+    await hass.async_block_till_done()
+
+
+async def test_first_setup_wrong_code_shows_an_error(hass, empty_bridge):
+    b = empty_bridge
+    b.cloud.send_otp.return_value = False
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "127.0.0.1", CONF_PORT: b.port, CONF_TOKEN: TOKEN})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"email": "me@example.com", "password": "x"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "111111"})
+    assert result["step_id"] == "cloud_code" and result["errors"] == {"base": "login_failed"}
+    assert not b.restarted.is_set()
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+async def test_configure_re_exports_with_the_saved_login(hass, bridge):
+    entry = await setup_entry(hass, bridge)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU and set(result["menu_options"]) == {"reexport", "cloud_login"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "reexport"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    bridge.cloud.export_config_file.assert_awaited_once()
+    await asyncio.wait_for(bridge.restarted.wait(), 2)
+
+
+async def test_configure_without_a_saved_login_goes_to_sign_in(hass, bridge):
+    bridge.cloud.check_token.return_value = False
+    entry = await setup_entry(hass, bridge)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "cloud_login"
