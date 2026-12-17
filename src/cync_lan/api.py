@@ -10,10 +10,11 @@ import asyncio
 import hmac
 import json
 import logging
+import re
 from functools import partial
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Dict, List, Optional, Set
 
-from aiohttp import WSMsgType, web
+from aiohttp import ClientError, WSMsgType, web
 
 from cync_lan import state as st
 from cync_lan.const import CYNC_LOG_NAME, CYNC_VERSION
@@ -30,6 +31,10 @@ g = GlobalObject()
 
 API_VERSION = 1
 AUTH_TIMEOUT = 10.0
+# delay between answering a successful export and restarting the bridge, so the reply reaches the client first
+RESTART_DELAY = 1.0
+# what talking to the Cync cloud / writing the export can raise (anything else is a bug: "internal")
+_CLOUD_ERRORS = (RuntimeError, OSError, TimeoutError, ValueError, ClientError)
 MAX_MESSAGE_BYTES = 64 * 1024
 
 
@@ -84,15 +89,22 @@ class LocalApi:
 
     def __init__(
         self,
-        server: "nCyncServer",
+        server: Optional["nCyncServer"],
         token: str,
         host: str = "0.0.0.0",
         port: int = 23780,
         command_timeout: float = 5.0,
+        cloud=None,
+        on_new_config: Optional[Callable[[], Awaitable[None]]] = None,
     ):
+        """``server`` is None until a device list exists; the API still runs so a client can do the first export.
+        ``cloud`` (CyncCloudAPI) enables the export requests; ``on_new_config`` restarts the bridge after one."""
         if not token:
             raise ValueError("the local API needs a token")
         self.server = server
+        self.cloud = cloud
+        self.on_new_config = on_new_config
+        self._restart_task: Optional[asyncio.Task] = None
         self._token = token.encode()
         self.host = host
         self.port = int(port)
@@ -248,7 +260,57 @@ class LocalApi:
             return self.snapshot()
         if kind == "command":
             return await self.command(req)
+        if kind in ("export_status", "export_request_code", "export_login", "export_run"):
+            return await self.export(kind, req)
         raise ApiError("unknown_type", f"unknown request type {kind!r}")
+
+    # ---- export from the Cync cloud -----------------------------------------------------------------------------
+    @staticmethod
+    def _text(req: Dict[str, Any], key: str) -> str:
+        value = req.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ApiError("invalid", f"{key} is required")
+        return value.strip() if key != "password" else value
+
+    async def export(self, kind: str, req: Dict[str, Any]) -> Dict[str, Any]:
+        """Device export without the export web page. The password and the code are passed on, never logged."""
+        if self.cloud is None:
+            raise ApiError("not_supported", "export is off on this bridge (set CYNC_SECRET_KEY)")
+        try:
+            if kind == "export_status":
+                return {"logged_in": bool(await self.cloud.check_token()), "has_config": self.server is not None}
+            if kind == "export_request_code":
+                if not await self.cloud.request_otp(email=self._text(req, "email")):
+                    raise ApiError("cloud_error", "the Cync cloud did not send a code; check the email address")
+                return {"code_sent": True}
+            if kind == "export_login":
+                email, password, code = self._text(req, "email"), self._text(req, "password"), self._text(req, "code")
+                if not re.fullmatch(r"[0-9]{4,10}", code):
+                    raise ApiError("invalid", "the code must be 4-10 digits")
+                if not await self.cloud.send_otp(code, email=email, password=password):
+                    raise ApiError("login_failed", "sign-in failed: check the email, password and code")
+            elif not await self.cloud.check_token():  # export_run
+                raise ApiError("login_required", "no saved Cync login, sign in first")
+            if not await self.cloud.export_config_file():
+                raise ApiError("export_failed", "the export failed, see the bridge log")
+        except _CLOUD_ERRORS as e:
+            logger.error(f"{self.lp} {kind} failed: {e!r}")
+            raise ApiError("cloud_error", str(e) or type(e).__name__) from None
+        restarting = self._schedule_restart()
+        return {"exported": True, "restarting": restarting}
+
+    def _schedule_restart(self) -> bool:
+        """Restart the bridge so it loads the new device list (the container's restart policy brings it back)."""
+        if self.on_new_config is None:
+            return False
+        if self._restart_task is None or self._restart_task.done():
+            async def _later():
+                await asyncio.sleep(RESTART_DELAY)
+                logger.info(f"{self.lp} new device list exported, restarting the bridge to load it")
+                await self.on_new_config()
+
+            self._restart_task = asyncio.create_task(_later(), name="local_api_restart")
+        return True
 
     # ---- snapshot -----------------------------------------------------------------------------------------------
     def snapshot(self) -> Dict[str, Any]:
@@ -258,8 +320,10 @@ class LocalApi:
                 "version": CYNC_VERSION,
                 "api": API_VERSION,
                 **self.bridge,
+                "has_config": self.server is not None,
+                "can_export": self.cloud is not None,
             },
-            "devices": [self.describe(node) for node in self.server.node_devices.values()],
+            "devices": [self.describe(node) for node in self.server.node_devices.values()] if self.server else [],
         }
 
     @staticmethod
@@ -301,6 +365,8 @@ class LocalApi:
     # ---- commands -----------------------------------------------------------------------------------------------
     async def command(self, req: Dict[str, Any]) -> Dict[str, Any]:
         device_id = req.get("device_id")
+        if self.server is None:
+            raise ApiError("not_found", "the bridge has no device list yet; run an export first")
         node = self.server.node_devices.get(device_id) if isinstance(device_id, int) else None
         if node is None:
             raise ApiError("not_found", f"no device {device_id!r}")

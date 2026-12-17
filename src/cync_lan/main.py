@@ -96,6 +96,7 @@ class CyncLAN:
 
     def __init__(self):
         lp = f"{self.lp}init:"
+        self.api: Optional[LocalApi] = None
         check_for_uuid()
         logger.info(f"{lp} CyncLAN (version: {CYNC_VERSION}) stack initializing...")
 
@@ -135,8 +136,13 @@ class CyncLAN:
                     f"{lp} Cync config file {cfg_file.as_posix()} is unusable: {cfg_err}. The LAN bridge "
                     f"will not start; visit the export page to create a new config file."
                 )
+        # the cloud client serves both the export web page and the local API's export requests
+        cloud = None
+        if CYNC_SECRET_KEY:
+            g.cloud_api = cloud = CyncCloudAPI()
+        server = None
+        sinks = SinkHub()
         if nodes is not None:
-            sinks = SinkHub()
             if CYNC_MQTT_ENABLED:
                 g.mqtt_client = sinks.mqtt = MQTTClient()
                 g.mqtt_client.start_task = m_start = asyncio.Task(
@@ -145,27 +151,30 @@ class CyncLAN:
                 tasks.append(m_start)
             else:
                 logger.info(f"{lp} MQTT is disabled (CYNC_MQTT_ENABLED=no)")
-            g.ncync_server = nCyncServer(nodes, sinks=sinks)
+            g.ncync_server = server = nCyncServer(nodes, sinks=sinks)
             g.ncync_server.start_task = n_start = asyncio.Task(
                 g.ncync_server.start(), name=nCYNC_START_TASK_NAME
             )
             tasks.append(n_start)
-            if CYNC_API_TOKEN:
-                api = LocalApi(
-                    g.ncync_server, CYNC_API_TOKEN, host=CYNC_API_HOST, port=CYNC_API_PORT,
-                    command_timeout=CYNC_API_CMD_TIMEOUT,
-                )
-                sinks.add_sink(api)
-                api.start_task = a_start = asyncio.Task(api.start(), name="local_api_start")
-                tasks.append(a_start)
-            elif not CYNC_MQTT_ENABLED:
-                logger.warning(
-                    f"{lp} MQTT is disabled and CYNC_API_TOKEN is not set: device state has nowhere to go"
-                )
         elif not cfg_file.exists():
             logger.error(
                 f"{lp} Cync config file not found at {cfg_file.as_posix()}. Please migrate "
-                f"an existing config file or visit the ingress page and perform a device export."
+                f"an existing config file, perform a device export from the export page, "
+                f"or run one from the Home Assistant integration."
+            )
+        if CYNC_API_TOKEN:
+            # runs without a device list too, so a client (Home Assistant) can run the first export
+            self.api = api = LocalApi(
+                server, CYNC_API_TOKEN, host=CYNC_API_HOST, port=CYNC_API_PORT,
+                command_timeout=CYNC_API_CMD_TIMEOUT, cloud=cloud, on_new_config=self.stop,
+            )
+            if server is not None:
+                sinks.add_sink(api)
+            api.start_task = a_start = asyncio.Task(api.start(), name="local_api_start")
+            tasks.append(a_start)
+        elif nodes is not None and not CYNC_MQTT_ENABLED:
+            logger.warning(
+                f"{lp} MQTT is disabled and CYNC_API_TOKEN is not set: device state has nowhere to go"
             )
         if CYNC_ENABLE_EXPORTER is True:
             if not CYNC_SECRET_KEY:
@@ -174,7 +183,6 @@ class CyncLAN:
                 )
                 signal.raise_signal(signal.SIGTERM)
                 sys.exit(55)
-            g.cloud_api = CyncCloudAPI()
             g.export_server = ExportServer()
             g.export_server.start_task = x_start = asyncio.Task(
                 g.export_server.start(), name=EXPORT_SRV_START_TASK_NAME

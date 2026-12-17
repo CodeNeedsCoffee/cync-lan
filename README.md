@@ -169,6 +169,7 @@ For the `yes` / `no` value, the user input is cast to a lower case string stripp
 | `CYNC_ACCOUNT_USERNAME`      | Cync account username (email) *Required* for the export web app                                                |                                       | str  |
 | `CYNC_ACCOUNT_PASSWORD`      | Cync account password *Required* for the export web app                                                        |                                       | str  |
 | `CYNC_OVERWRITE_CONFIG_FILE` | On export, overwrite `cync_mesh.yaml` or use a numbered system: `*_1.yaml`, `*_2.yaml`, etc.                   | `yes`                                 | str  |
+| `<SECRET>_FILE`              | For `CYNC_API_TOKEN`, `CYNC_SECRET_KEY`, `CYNC_EXPORT_TOKEN`, `CYNC_ACCOUNT_USERNAME`/`PASSWORD`, `CYNC_MQTT_PASS`: read the value from this file instead (Docker secrets, `/run/secrets/...`) | (unset) | path |
 | `CYNC_API_TOKEN`             | Enables the local WebSocket API (docs/api.md) for the Home Assistant integration; clients must send this token | (off)                                 | str  |
 | `CYNC_API_HOST`              | Address the local API listens on                                                                               | `0.0.0.0`                             | str  |
 | `CYNC_API_PORT`              | Port of the local API                                                                                          | `23780`                               | int  |

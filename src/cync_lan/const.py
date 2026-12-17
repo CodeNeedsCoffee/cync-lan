@@ -9,6 +9,7 @@ import tzlocal
 from cync_lan import __version__
 
 __all__ = [
+    "env_secret",
     "CYNC_API_TOKEN",
     "CYNC_API_HOST",
     "CYNC_API_PORT",
@@ -110,11 +111,30 @@ CYNC_EXPORT_HOST = os.environ.get(
 )
 CYNC_EXPORT_SOURCE = os.environ.get("CYNC_EXPORT_SOURCE")
 # Optional fixed access token for the export web app (otherwise derived from CYNC_SECRET_KEY)
-CYNC_EXPORT_TOKEN = os.environ.get("CYNC_EXPORT_TOKEN")
+def env_secret(name: str, environ=None, default: Optional[str] = None) -> Optional[str]:
+    """A secret from ``name``, or from the file named by ``name + "_FILE"`` (Docker / compose secrets, mounted
+    under /run/secrets). Secrets kept in files stay out of the process environment and ``docker inspect``."""
+    environ = os.environ if environ is None else environ
+    value = environ.get(name)
+    if value:
+        return value
+    path = environ.get(f"{name}_FILE")
+    if path:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                value = fh.read().strip()
+        except OSError as e:
+            raise RuntimeError(f"{name}_FILE={path!r} cannot be read: {e.strerror}") from e
+        if value:
+            return value
+    return default
+
+
+CYNC_EXPORT_TOKEN = env_secret("CYNC_EXPORT_TOKEN")
 
 CYNC_ACCOUNT_LANGUAGE: str = os.environ.get("CYNC_ACCOUNT_LANGUAGE", "en-us").casefold()
-CYNC_ACCOUNT_USERNAME: str = os.environ.get("CYNC_ACCOUNT_USERNAME", None)
-CYNC_ACCOUNT_PASSWORD: str = os.environ.get("CYNC_ACCOUNT_PASSWORD", None)
+CYNC_ACCOUNT_USERNAME: str = env_secret("CYNC_ACCOUNT_USERNAME")
+CYNC_ACCOUNT_PASSWORD: str = env_secret("CYNC_ACCOUNT_PASSWORD")
 CYNC_MITM_DEV_LOGGER: bool = os.environ.get("CYNC_MITM_DEV_LOGGER", 'no').casefold() in YES_ANSWER
 CYNC_MITM_APP_LOGGER: bool = os.environ.get("CYNC_MITM_APP_LOGGER", 'no').casefold() in YES_ANSWER
 
@@ -157,7 +177,7 @@ CYNC_TCP_WHITELIST: Optional[Union[str, List[Optional[str]]]] = os.environ.get(
     "CYNC_TCP_WHITELIST"
 )
 # Local WebSocket API (docs/api.md), used by the Home Assistant integration. Off unless a token is set.
-CYNC_API_TOKEN: Optional[str] = os.environ.get("CYNC_API_TOKEN") or None
+CYNC_API_TOKEN: Optional[str] = env_secret("CYNC_API_TOKEN")
 CYNC_API_HOST: str = os.environ.get("CYNC_API_HOST", "0.0.0.0")
 CYNC_API_PORT: int = int(os.environ.get("CYNC_API_PORT", 23780))
 CYNC_API_CMD_TIMEOUT: float = float(os.environ.get("CYNC_API_CMD_TIMEOUT", 5.0))
@@ -166,14 +186,14 @@ CYNC_MQTT_ENABLED: bool = os.environ.get("CYNC_MQTT_ENABLED", "yes").casefold() 
 CYNC_MQTT_HOST = os.environ.get("CYNC_MQTT_HOST", "homeassistant.local")
 CYNC_MQTT_PORT = os.environ.get("CYNC_MQTT_PORT", 1883)
 CYNC_MQTT_USER = os.environ.get("CYNC_MQTT_USER")
-CYNC_MQTT_PASS = os.environ.get("CYNC_MQTT_PASS")
+CYNC_MQTT_PASS = env_secret("CYNC_MQTT_PASS")
 CYNC_TOPIC = os.environ.get("CYNC_TOPIC", "cync_lan")
 CYNC_HASS_TOPIC = os.environ.get("CYNC_HASS_TOPIC", "homeassistant")
 CYNC_HASS_STATUS_TOPIC = os.environ.get("CYNC_HASS_STATUS_TOPIC", "status")
 CYNC_HASS_BIRTH_MSG = os.environ.get("CYNC_HASS_BIRTH_MSG", "online")
 CYNC_HASS_WILL_MSG = os.environ.get("CYNC_HASS_WILL_MSG", "offline")
 CYNC_MQTT_CONN_DELAY: int = int(os.environ.get("CYNC_MQTT_CONN_DELAY", 10))
-CYNC_SECRET_KEY: str = os.environ.get("CYNC_SECRET_KEY", None)
+CYNC_SECRET_KEY: str = env_secret("CYNC_SECRET_KEY")
 CYNC_RAW = os.environ.get("CYNC_RAW_DEBUG", "0").casefold() in YES_ANSWER
 CYNC_DEBUG = os.environ.get("CYNC_DEBUG", "0").casefold() in YES_ANSWER
 

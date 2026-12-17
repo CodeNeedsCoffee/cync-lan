@@ -75,6 +75,10 @@ def send_sigterm():
 async def _async_signal_cleanup():
     if g.ncync_server:
         await g.ncync_server.stop()
+    # without a device list there is no server whose stop() closes the local API: close it here (idempotent)
+    api = getattr(g.cync_lan, "api", None) if g.cync_lan else None
+    if api is not None:
+        await api.aclose()
     if g.export_server:
         await g.export_server.stop()
     if g.cloud_api:

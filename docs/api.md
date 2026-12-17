@@ -93,6 +93,31 @@ The result is `{"acked": true}` once the first bridge ACKs the command. The new 
 | `unknown_type` | Unknown request `type`. |
 | `internal` | Bug. The bridge log has the traceback. |
 
+### Device export (instead of the export web page)
+
+Needs `CYNC_SECRET_KEY` on the bridge; without it these requests answer `not_supported`. The API also runs before
+the first export (`bridge.has_config` is `false` in the snapshot and the device list is empty), so a client can
+run the first export too. `bridge.can_export` says whether these requests work.
+
+| request | fields | result |
+|---|---|---|
+| `export_status` | | `{"logged_in": bool, "has_config": bool}`: is a Cync cloud login saved? |
+| `export_request_code` | `email` | `{"code_sent": true}`: Cync emails a code |
+| `export_login` | `email`, `password`, `code` | signs in, exports, then `{"exported": true, "restarting": true}` |
+| `export_run` | | exports with the saved login; `login_required` when there is none |
+
+- The password and the code are passed to the Cync cloud once and never logged or stored. Only the resulting cloud
+  token is kept, encrypted with `CYNC_SECRET_KEY`.
+- After a successful export, the bridge restarts about a second later to load the new device list. The container's
+  restart policy brings it back, and clients reconnect.
+
+| extra error code | meaning |
+|---|---|
+| `login_required` | No saved login: use `export_request_code` + `export_login`. |
+| `login_failed` | Wrong email, password or code. |
+| `cloud_error` | The Cync cloud or the file write failed (message has the cause). |
+| `export_failed` | The export ran but produced nothing; see the bridge log. |
+
 ## Events
 
 ```json
