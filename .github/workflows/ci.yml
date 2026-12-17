@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ "python", "main" ]
+    branches: [ "python", "main", "ha-api" ]
   pull_request:
 
 permissions:

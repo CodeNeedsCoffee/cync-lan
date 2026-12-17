@@ -11,6 +11,11 @@ cloud for the device export. Keep them in Docker secrets rather than the environ
 ```yaml
 services:
   cync-lan:
+    image: ghcr.io/codeneedscoffee/cync-lan:stable
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./config:/root/cync-lan/config
     environment:
       CYNC_MQTT_ENABLED: "no"
       CYNC_ENABLE_EXPORTER: "no"          # the export web page is not needed: HA runs the export
