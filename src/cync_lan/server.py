@@ -248,6 +248,8 @@ class nCyncServer:
             if self.start_task and not self.start_task.done():
                 logger.debug(f"{lp} FINISHING: Cancelling start task")
                 self.start_task.cancel()
+            # the sinks (local API) run their own tasks; without this the API kept the process alive after SIGTERM
+            await self.sinks.aclose()
 
     async def _register_new_connection(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter

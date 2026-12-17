@@ -169,6 +169,10 @@ For the `yes` / `no` value, the user input is cast to a lower case string stripp
 | `CYNC_ACCOUNT_USERNAME`      | Cync account username (email) *Required* for the export web app                                                |                                       | str  |
 | `CYNC_ACCOUNT_PASSWORD`      | Cync account password *Required* for the export web app                                                        |                                       | str  |
 | `CYNC_OVERWRITE_CONFIG_FILE` | On export, overwrite `cync_mesh.yaml` or use a numbered system: `*_1.yaml`, `*_2.yaml`, etc.                   | `yes`                                 | str  |
+| `CYNC_API_TOKEN`             | Enables the local WebSocket API (docs/api.md) for the Home Assistant integration; clients must send this token | (off)                                 | str  |
+| `CYNC_API_HOST`              | Address the local API listens on                                                                               | `0.0.0.0`                             | str  |
+| `CYNC_API_PORT`              | Port of the local API                                                                                          | `23780`                               | int  |
+| `CYNC_API_CMD_TIMEOUT`       | Seconds a command waits for the device ACK before the API reports a timeout                                    | `5`                                   | float|
 | `CYNC_MQTT_ENABLED`          | Connect to an MQTT broker; `no` runs without one (use the local API instead)                                   | `yes`                                 | str  |
 | `CYNC_MQTT_HOST`             | Host of MQTT broker                                                                                            | `homeassistant.local`                 | str  |
 | `CYNC_MQTT_PORT`             | Port of MQTT broker                                                                                            | `1883`                                | int  |

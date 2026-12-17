@@ -11,8 +11,13 @@ from typing import Optional
 
 import uvloop
 
+from cync_lan.api import LocalApi
 from cync_lan.cloud_api import CyncCloudAPI
 from cync_lan.const import (
+    CYNC_API_CMD_TIMEOUT,
+    CYNC_API_HOST,
+    CYNC_API_PORT,
+    CYNC_API_TOKEN,
     CYNC_CONFIG_FILE_PATH,
     CYNC_DEBUG,
     CYNC_ENABLE_EXPORTER,
@@ -145,6 +150,18 @@ class CyncLAN:
                 g.ncync_server.start(), name=nCYNC_START_TASK_NAME
             )
             tasks.append(n_start)
+            if CYNC_API_TOKEN:
+                api = LocalApi(
+                    g.ncync_server, CYNC_API_TOKEN, host=CYNC_API_HOST, port=CYNC_API_PORT,
+                    command_timeout=CYNC_API_CMD_TIMEOUT,
+                )
+                sinks.add_sink(api)
+                api.start_task = a_start = asyncio.Task(api.start(), name="local_api_start")
+                tasks.append(a_start)
+            elif not CYNC_MQTT_ENABLED:
+                logger.warning(
+                    f"{lp} MQTT is disabled and CYNC_API_TOKEN is not set: device state has nowhere to go"
+                )
         elif not cfg_file.exists():
             logger.error(
                 f"{lp} Cync config file not found at {cfg_file.as_posix()}. Please migrate "

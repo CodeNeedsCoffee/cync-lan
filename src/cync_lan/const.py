@@ -9,6 +9,10 @@ import tzlocal
 from cync_lan import __version__
 
 __all__ = [
+    "CYNC_API_TOKEN",
+    "CYNC_API_HOST",
+    "CYNC_API_PORT",
+    "CYNC_API_CMD_TIMEOUT",
     "CYNC_MQTT_ENABLED",
     "CYNC_EXPORT_HOST",
     "CYNC_OVERWRITE_CONFIG_FILE",
@@ -152,6 +156,11 @@ CYNC_MESH_REFRESH_SECS: float = parse_mesh_refresh_secs(os.environ.get("CYNC_MES
 CYNC_TCP_WHITELIST: Optional[Union[str, List[Optional[str]]]] = os.environ.get(
     "CYNC_TCP_WHITELIST"
 )
+# Local WebSocket API (docs/api.md), used by the Home Assistant integration. Off unless a token is set.
+CYNC_API_TOKEN: Optional[str] = os.environ.get("CYNC_API_TOKEN") or None
+CYNC_API_HOST: str = os.environ.get("CYNC_API_HOST", "0.0.0.0")
+CYNC_API_PORT: int = int(os.environ.get("CYNC_API_PORT", 23780))
+CYNC_API_CMD_TIMEOUT: float = float(os.environ.get("CYNC_API_CMD_TIMEOUT", 5.0))
 # no: run without a broker (state goes only to the other sinks, e.g. the local API)
 CYNC_MQTT_ENABLED: bool = os.environ.get("CYNC_MQTT_ENABLED", "yes").casefold() in YES_ANSWER
 CYNC_MQTT_HOST = os.environ.get("CYNC_MQTT_HOST", "homeassistant.local")

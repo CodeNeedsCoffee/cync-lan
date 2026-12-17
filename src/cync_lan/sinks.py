@@ -67,6 +67,19 @@ class SinkHub:
     def add_sink(self, sink: StateSink) -> None:
         self.sinks.append(sink)
 
+    async def aclose(self) -> None:
+        """Shut down the sinks that run their own tasks (optional ``aclose`` on a sink). MQTT is stopped elsewhere."""
+        for sink in list(self.sinks):
+            close = getattr(sink, "aclose", None)
+            if close is None:
+                continue
+            try:
+                await close()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception(f"{self.lp} closing sink {type(sink).__name__} failed")
+
     @property
     def topic(self) -> Optional[str]:
         return self.mqtt.topic if self.mqtt else None
